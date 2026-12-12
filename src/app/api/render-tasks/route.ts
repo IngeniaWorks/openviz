@@ -88,6 +88,9 @@ export async function POST(req: Request) {
             error: record.error,
             outputIds: record.outputIds,
             updatedAt: record.updatedAt,
+            // Claim unowned (pre-migration) rows on write. Rows owned by
+            // someone else never reach here — the guard above rejects them.
+            userId: session.user.id,
         },
     });
 

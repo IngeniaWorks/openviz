@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PHONE_SESSION_TTL_MS, isSessionExpired, sanitizeFileName, type PhoneUploadSession } from './phoneUpload';
+import { PHONE_SESSION_TTL_MS, canStartUpload, isSessionExpired, sanitizeFileName, type PhoneUploadSession } from './phoneUpload';
 
 function sessionWithAge(ageMs: number, status: PhoneUploadSession['status'] = 'pending') {
     return {
@@ -25,6 +25,25 @@ describe('isSessionExpired', () => {
 
     it('is true for an already-expired status even when fresh', () => {
         expect(isSessionExpired(sessionWithAge(1000, 'expired'))).toBe(true);
+    });
+});
+
+describe('canStartUpload', () => {
+    it('allows a fresh pending session', () => {
+        expect(canStartUpload(sessionWithAge(1000))).toBe(true);
+    });
+
+    it('allows a fresh uploading session (retry after a failed PUT)', () => {
+        expect(canStartUpload(sessionWithAge(1000, 'uploading'))).toBe(true);
+    });
+
+    it('refuses a completed session even within the TTL (regression: reusable link)', () => {
+        expect(canStartUpload(sessionWithAge(1000, 'completed'))).toBe(false);
+    });
+
+    it('refuses an expired session', () => {
+        expect(canStartUpload(sessionWithAge(1000, 'expired'))).toBe(false);
+        expect(canStartUpload(sessionWithAge(PHONE_SESSION_TTL_MS + 1))).toBe(false);
     });
 });
 

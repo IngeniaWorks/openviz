@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { projects, workspaceMemberships } from '@/lib/db/schema';
-import { canAccessProject, canAccessWorkspace } from './projectAccess';
+import { canAccessProject, canAccessWorkspace, isTaskPatchable } from './projectAccess';
 
 /**
  * Minimal structural fake of the Drizzle query chain used by the helpers:
@@ -77,5 +77,23 @@ describe('canAccessWorkspace', () => {
     it('is false when the user has no membership row', async () => {
         const db = createFakeDb({ memberships: [] });
         await expect(canAccessWorkspace(db, 'w1', 'u2')).resolves.toBe(false);
+    });
+});
+
+describe('isTaskPatchable', () => {
+    it('allows the owning user', () => {
+        expect(isTaskPatchable({ userId: 'u1', projectId: null }, 'u1', false)).toBe(true);
+    });
+
+    it('refuses another user when the row has no project', () => {
+        expect(isTaskPatchable({ userId: 'u1', projectId: null }, 'u2', false)).toBe(false);
+    });
+
+    it('allows another user who belongs to the row project', () => {
+        expect(isTaskPatchable({ userId: 'u1', projectId: 'p1' }, 'u2', true)).toBe(true);
+    });
+
+    it('allows patching unowned (pre-migration) rows (regression: creator locked out)', () => {
+        expect(isTaskPatchable({ userId: null, projectId: null }, 'u2', false)).toBe(true);
     });
 });

@@ -1,6 +1,6 @@
 import { auth, db } from '@/lib/auth';
 import { taskRecords } from '@/lib/db/schema';
-import { canAccessProject } from '@/lib/services/projectAccess';
+import { canAccessProject, isTaskPatchable } from '@/lib/services/projectAccess';
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 
@@ -45,11 +45,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         .limit(1);
     if (!existing) return NextResponse.json({ error: 'Not Found' }, { status: 404 });
 
-    const isOwner = existing.userId !== null && existing.userId === session.user.id;
     const hasProjectAccess = existing.projectId
         ? (await canAccessProject(db, existing.projectId, session.user.id)).allowed
         : false;
-    if (!isOwner && !hasProjectAccess) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!isTaskPatchable(existing, session.user.id, hasProjectAccess)) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     await db.update(taskRecords).set(set).where(eq(taskRecords.id, id));
 

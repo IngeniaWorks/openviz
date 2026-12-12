@@ -50,6 +50,13 @@
       "when": 1791147111221,
       "tag": "0006_wealthy_bastion",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797053963219,
+      "tag": "0007_audit-owner-columns",
+      "breakpoints": true
     }
   ]
 }

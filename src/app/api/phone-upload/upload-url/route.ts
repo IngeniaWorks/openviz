@@ -1,7 +1,7 @@
 import { db } from '@/lib/auth';
 import { phoneUploadSessions } from '@/lib/db/schema';
 import { getUploadUrl, s3Paths } from '@/lib/services/s3';
-import { isSessionExpired, sanitizeFileName } from '@/lib/services/phoneUpload';
+import { canStartUpload, sanitizeFileName } from '@/lib/services/phoneUpload';
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 
@@ -23,8 +23,8 @@ export async function POST(req: Request) {
     if (!rows.length) return NextResponse.json({ error: 'Invalid session' }, { status: 404 });
 
     const session = rows[0];
-    if (isSessionExpired(session)) {
-        return NextResponse.json({ error: 'Session expired' }, { status: 410 });
+    if (!canStartUpload(session)) {
+        return NextResponse.json({ error: 'Session expired or already used' }, { status: 410 });
     }
 
     const safeFileName = sanitizeFileName(String(fileName));

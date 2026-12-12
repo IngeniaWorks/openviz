@@ -39,6 +39,20 @@ export async function canAccessWorkspace(db: Db, workspaceId: string, userId: st
     return membership.length > 0;
 }
 
+/** A task-record row as far as the ownership decision is concerned. */
+export type TaskOwnershipRow = { userId: string | null; projectId: string | null };
+
+/**
+ * Pure ownership decision for patching a task record (audit #3 follow-up).
+ * Owned rows need the owner; rows tied to a real project need membership.
+ * Rows with no owner (created before the user_id column existed) stay
+ * patchable so pre-migration data does not 403 its creator — the POST
+ * upsert claims them on the next write.
+ */
+export function isTaskPatchable(existing: TaskOwnershipRow, userId: string, projectAllowed: boolean): boolean {
+    return existing.userId === null || existing.userId === userId || projectAllowed;
+}
+
 /**
  * Loads the project and checks workspace membership for the user.
  * Returns the project (or null) plus the access decision so routes can

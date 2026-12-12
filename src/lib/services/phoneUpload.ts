@@ -21,6 +21,15 @@ export function isSessionExpired(session: PhoneUploadSession, now: number = Date
 }
 
 /**
+ * True when a session may still receive an upload URL. A completed session
+ * is spent — handing out another URL would let a leaked link overwrite the
+ * finished upload and flip the session back to 'uploading'.
+ */
+export function canStartUpload(session: PhoneUploadSession): boolean {
+    return !isSessionExpired(session) && session.status !== 'completed';
+}
+
+/**
  * Reduces a client-supplied file name to a single safe path component:
  * no directories, no control characters, capped length. The result is only
  * ever used inside `uploads/<userId>/`, but a bounded component keeps keys

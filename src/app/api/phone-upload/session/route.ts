@@ -2,6 +2,7 @@ import { auth } from '@/lib/auth';
 import { db } from '@/lib/auth';
 import { phoneUploadSessions } from '@/lib/db/schema';
 import { getDownloadUrl } from '@/lib/services/s3';
+import { isSessionExpired } from '@/lib/services/phoneUpload';
 import { eq, and } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 
@@ -38,6 +39,10 @@ export async function GET(req: Request) {
     const payload: Record<string, unknown> = { ...record };
     if (record.status === 'completed' && record.s3Key) {
         payload.downloadUrl = await getDownloadUrl(record.s3Key);
+    } else if (isSessionExpired(record)) {
+        // Completed sessions stay downloadable; stale pending/uploading ones
+        // report 'expired' so the desktop UI stops waiting on a dead link.
+        payload.status = 'expired';
     }
 
     return NextResponse.json(payload);

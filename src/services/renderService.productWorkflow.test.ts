@@ -1,6 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderService } from './renderService';
 import { useStore } from '@/store/useStore';
+
+// renderService picks mock vs. real targets once, at module load, from the
+// environment. A developer's local .env (VITE_USE_MOCK_RENDER=true) must not
+// decide this: stub both keys off before importing the facade so the test is
+// hermetic regardless of the machine it runs on.
+vi.stubEnv('NEXT_PUBLIC_USE_MOCK_RENDER', 'false');
+vi.stubEnv('VITE_USE_MOCK_RENDER', 'false');
+const { renderService } = await import('./renderService');
 
 type FetchMock = ReturnType<typeof vi.fn>;
 

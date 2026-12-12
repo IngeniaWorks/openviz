@@ -1,34 +1,11 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/auth";
-import { projects, scenes, workspaceMemberships } from "@/lib/db/schema";
+import { scenes } from "@/lib/db/schema";
+import { canAccessProject } from "@/lib/services/projectAccess";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 const encoder = new TextEncoder();
-
-async function canAccessProject(projectId: string, userId: string) {
-    const [project] = await db
-        .select()
-        .from(projects)
-        .where(eq(projects.id, projectId));
-
-    if (!project) {
-        return { allowed: false, project: null };
-    }
-
-    const membership = await db
-        .select()
-        .from(workspaceMemberships)
-        .where(
-            and(
-                eq(workspaceMemberships.workspaceId, project.workspaceId),
-                eq(workspaceMemberships.userId, userId)
-            )
-        )
-        .limit(1);
-
-    return { allowed: membership.length > 0, project };
-}
 
 function sseEvent(event: string, payload: unknown) {
     return encoder.encode(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
@@ -41,7 +18,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const access = await canAccessProject(projectId, session.user.id);
+    const access = await canAccessProject(db, projectId, session.user.id);
     if (!access.project) return NextResponse.json({ error: "Not Found" }, { status: 404 });
     if (!access.allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 

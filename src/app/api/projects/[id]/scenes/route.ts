@@ -1,38 +1,15 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/auth";
-import { projects, scenes, workspaceMemberships } from "@/lib/db/schema";
+import { scenes } from "@/lib/db/schema";
+import { canAccessProject } from "@/lib/services/projectAccess";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
-
-async function canAccessProject(projectId: string, userId: string) {
-    const [project] = await db
-        .select()
-        .from(projects)
-        .where(eq(projects.id, projectId));
-
-    if (!project) {
-        return { allowed: false, project: null };
-    }
-
-    const membership = await db
-        .select()
-        .from(workspaceMemberships)
-        .where(
-            and(
-                eq(workspaceMemberships.workspaceId, project.workspaceId),
-                eq(workspaceMemberships.userId, userId)
-            )
-        )
-        .limit(1);
-
-    return { allowed: membership.length > 0, project };
-}
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
     const { id: projectId } = await params;
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const access = await canAccessProject(projectId, session.user.id);
+    const access = await canAccessProject(db, projectId, session.user.id);
     if (!access.project) return NextResponse.json({ error: "Not Found" }, { status: 404 });
     if (!access.allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
@@ -48,7 +25,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { id: projectId } = await params;
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const access = await canAccessProject(projectId, session.user.id);
+    const access = await canAccessProject(db, projectId, session.user.id);
     if (!access.project) return NextResponse.json({ error: "Not Found" }, { status: 404 });
     if (!access.allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
@@ -98,7 +75,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const { id: projectId } = await params;
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const access = await canAccessProject(projectId, session.user.id);
+    const access = await canAccessProject(db, projectId, session.user.id);
     if (!access.project) return NextResponse.json({ error: "Not Found" }, { status: 404 });
     if (!access.allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 

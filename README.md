@@ -63,9 +63,9 @@ pnpm run lint             # Run ESLint
 pnpm run test             # Run Vitest in watch mode
 pnpm run test:ci          # Run CI tests with coverage
 pnpm run test:ui          # Open Vitest UI
-pnpm run db:push          # Push the current Drizzle schema
+pnpm run db:push          # Quick local schema sync (bypasses migrations)
 pnpm run db:generate      # Generate a migration
-pnpm run db:migrate       # Apply migrations
+pnpm run db:migrate       # Apply committed migrations (source of truth)
 ```
 
 ## Architecture

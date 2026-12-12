@@ -19,7 +19,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:generate": "drizzle-kit generate:pg",
-    "db:migrate": "pnpm exec tsx migrate.ts",
+    "db:migrate": "drizzle-kit migrate",
     "setup": "pnpm exec tsx scripts/setup.ts",
     "setup:container": "pnpm exec tsx scripts/setup.ts --mode=container --no-start",
     "setup:s3": "pnpm exec tsx scripts/setup-s3.ts",

@@ -1,5 +1,7 @@
 import { auth, db } from '@/lib/auth';
 import { taskRecords } from '@/lib/db/schema';
+import { canAccessProject } from '@/lib/services/projectAccess';
+import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 
 const TASK_KINDS = ['modify', 'instant-render', 'form-variate', 'color-variate', 'new-view', 'animate', 'extract'] as const;
@@ -55,7 +57,25 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'A valid task record is required.' }, { status: 400 });
     }
 
-    await db.insert(taskRecords).values(record).onConflictDoUpdate({
+    // Ownership (audit #3): the server stamps the owner from the session —
+    // the client can never set it. A record tied to a real project also
+    // requires workspace membership.
+    if (record.projectId) {
+        const access = await canAccessProject(db, record.projectId, session.user.id);
+        if (!access.project) return NextResponse.json({ error: 'Not Found' }, { status: 404 });
+        if (!access.allowed) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const [existing] = await db
+        .select({ userId: taskRecords.userId })
+        .from(taskRecords)
+        .where(eq(taskRecords.id, record.id))
+        .limit(1);
+    if (existing?.userId && existing.userId !== session.user.id) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    await db.insert(taskRecords).values({ ...record, userId: session.user.id }).onConflictDoUpdate({
         target: taskRecords.id,
         set: {
             request: record.request,

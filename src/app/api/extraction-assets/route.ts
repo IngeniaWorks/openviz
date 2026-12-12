@@ -1,7 +1,8 @@
 import { auth, db } from '@/lib/auth';
-import { extractionRecords, projectAssets } from '@/lib/db/schema';
+import { extractionRecords, projectAssets, taskRecords } from '@/lib/db/schema';
+import { canAccessProject } from '@/lib/services/projectAccess';
 import { NextResponse } from 'next/server';
-import { eq, desc } from 'drizzle-orm';
+import { and, eq, desc } from 'drizzle-orm';
 
 const RECORD_KINDS = ['color', 'material', 'parts'] as const;
 const SAMPLE_MODES = ['hierarchy', 'region'] as const;
@@ -64,8 +65,31 @@ export async function POST(req: Request) {
     const asset = parseProjectAsset(isRecord(body) ? body.asset : null);
     if (!record || !asset) return NextResponse.json({ error: 'A valid extraction record and project asset are required.' }, { status: 400 });
 
-    await db.insert(extractionRecords).values(record).onConflictDoNothing();
-    await db.insert(projectAssets).values(asset).onConflictDoNothing();
+    // Ownership (audit #3): the task record ties this extraction to its owner;
+    // the server stamps that owner on both rows — the client can never set it.
+    const [task] = await db
+        .select({ userId: taskRecords.userId, projectId: taskRecords.projectId })
+        .from(taskRecords)
+        .where(eq(taskRecords.id, record.taskId))
+        .limit(1);
+
+    let allowed = false;
+    if (task?.userId) {
+        allowed = task.userId === session.user.id;
+    } else if (task?.projectId) {
+        allowed = (await canAccessProject(db, task.projectId, session.user.id)).allowed;
+    }
+    if (!allowed) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+
+    // An asset labelled with a real project also requires membership, so a
+    // user cannot pollute another project's asset list.
+    if (asset.projectId !== 'default') {
+        const assetAccess = await canAccessProject(db, asset.projectId, session.user.id);
+        if (!assetAccess.allowed) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    await db.insert(extractionRecords).values({ ...record, userId: session.user.id }).onConflictDoNothing();
+    await db.insert(projectAssets).values({ ...asset, userId: session.user.id }).onConflictDoNothing();
 
     return NextResponse.json({ recordId: record.id, assetId: asset.id }, { status: 201 });
 }
@@ -78,6 +102,13 @@ export async function GET(req: Request) {
     const projectId = new URL(req.url).searchParams.get('projectId');
     if (!projectId) return NextResponse.json({ error: 'A projectId query parameter is required.' }, { status: 400 });
 
-    const rows = await db.select().from(projectAssets).where(eq(projectAssets.projectId, projectId)).orderBy(desc(projectAssets.createdAt));
+    // Ownership (audit #3): project members see the project's assets; anyone
+    // else (including the 'default' lab scope) only sees their own.
+    const access = await canAccessProject(db, projectId, session.user.id);
+    const filter = access.allowed
+        ? eq(projectAssets.projectId, projectId)
+        : and(eq(projectAssets.projectId, projectId), eq(projectAssets.userId, session.user.id));
+
+    const rows = await db.select().from(projectAssets).where(filter).orderBy(desc(projectAssets.createdAt));
     return NextResponse.json(rows);
 }

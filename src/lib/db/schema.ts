@@ -237,6 +237,8 @@ export const usersRelations = relations(users, ({ many }) => ({
 /** FR-019 machine-readable task record; SC-008 reproducibility source. */
 export const taskRecords = pgTable('task_records', {
     id: text('id').primaryKey(),
+    /** Owner (audit #3): task records are user-private; the API sets this from the session, never the client. */
+    userId: uuid('user_id').references(() => users.id),
     projectId: text('project_id'),
     kind: text('kind', { enum: ['modify', 'instant-render', 'form-variate', 'color-variate', 'new-view', 'animate', 'extract'] }).notNull(),
     /** Full RenderTaskRequest, verbatim user-level inputs. */
@@ -263,6 +265,8 @@ export const taskRecords = pgTable('task_records', {
 /** Structured extraction result for a kind='extract' task (FR-018). */
 export const extractionRecords = pgTable('extraction_records', {
     id: text('id').primaryKey(),
+    /** Owner (audit #3): set server-side from the session on insert. */
+    userId: uuid('user_id').references(() => users.id),
     taskId: text('task_id').references(() => taskRecords.id, { onDelete: 'cascade' }).notNull(),
     sourceImageId: text('source_image_id').notNull(),
     kind: text('kind', { enum: ['color', 'material', 'parts'] }).notNull(),
@@ -279,6 +283,8 @@ export const extractionRecords = pgTable('extraction_records', {
 /** Saved, referenceable unit of design data created from an extraction record (FR-023). */
 export const projectAssets = pgTable('project_assets', {
     id: text('id').primaryKey(),
+    /** Owner (audit #3): set server-side from the session on insert; assets outside a real project stay user-private. */
+    userId: uuid('user_id').references(() => users.id),
     projectId: text('project_id').notNull(),
     kind: text('kind', { enum: ['palette', 'material-notes', 'part-list'] }).notNull(),
     /** Provenance → ExtractionRecord.id. */

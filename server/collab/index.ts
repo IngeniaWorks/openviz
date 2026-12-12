@@ -44,7 +44,9 @@ const server = new Server<CollabAuthContext>({
         checkMembership: hasProjectAccessForScene,
         reserveConnection: roomCapacity.reserve,
     }),
-    onDisconnect: ({ documentName, socketId }) => roomCapacity.release(documentName, socketId),
+    onDisconnect: async ({ documentName, socketId }) => {
+        roomCapacity.release(documentName, socketId);
+    },
 });
 
 await server.listen();

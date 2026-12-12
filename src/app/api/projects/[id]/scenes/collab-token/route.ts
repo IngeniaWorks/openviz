@@ -1,5 +1,6 @@
 import { auth, db } from '@/lib/auth';
-import { projects, scenes, workspaceMemberships } from '@/lib/db/schema';
+import { scenes } from '@/lib/db/schema';
+import { canAccessProject } from '@/lib/services/projectAccess';
 import { and, eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { issueRoomToken, ROOM_TOKEN_TTL_MS } from '@/services/collab/roomTokenService';
@@ -19,22 +20,11 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const [project] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
-    if (!project) {
+    const access = await canAccessProject(db, projectId, session.user.id);
+    if (!access.project) {
         return NextResponse.json({ error: 'Not Found' }, { status: 404 });
     }
-
-    const membership = await db
-        .select()
-        .from(workspaceMemberships)
-        .where(
-            and(
-                eq(workspaceMemberships.workspaceId, project.workspaceId),
-                eq(workspaceMemberships.userId, session.user.id),
-            ),
-        )
-        .limit(1);
-    if (membership.length === 0) {
+    if (!access.allowed) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

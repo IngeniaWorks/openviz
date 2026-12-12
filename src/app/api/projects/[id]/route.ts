@@ -1,52 +1,38 @@
 import { createHash } from "node:crypto";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/auth";
-import { projects, scenes, workspaceMemberships } from "@/lib/db/schema";
+import { projects, scenes } from "@/lib/db/schema";
+import { canAccessProject } from "@/lib/services/projectAccess";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-async function canAccessProject(projectId: string, userId: string) {
-    const [project] = await db
-        .select()
-        .from(projects)
-        .where(eq(projects.id, projectId));
-
-    if (!project) {
-        return { project: null, allowed: false };
-    }
-
-    const membership = await db
-        .select()
-        .from(workspaceMemberships)
-        .where(
-            and(
-                eq(workspaceMemberships.workspaceId, project.workspaceId),
-                eq(workspaceMemberships.userId, userId)
-            )
-        )
-        .limit(1);
-
-    return { project, allowed: membership.length > 0 };
-}
+/** Any JSON-serializable scene value (objects, arrays, primitives, null). */
+export type SceneJsonValue =
+    | string
+    | number
+    | boolean
+    | null
+    | SceneJsonValue[]
+    | { [key: string]: SceneJsonValue };
 
 /**
  * Recursively replace inline data URLs (mock-mode uploads store base64
  * directly on nodes, bloating scenes to tens of MB) with a small marker.
  * Used by the ?lite=1 response variant — see docs/performance/baseline.md.
  */
-export function stripInlineData(value: unknown): unknown {
+export function stripInlineData(value: unknown): SceneJsonValue {
     if (typeof value === "string") {
         return value.startsWith("data:") && value.length > 64 ? "[stripped-inline-data]" : value;
     }
     if (Array.isArray(value)) return value.map(stripInlineData);
     if (value !== null && typeof value === "object") {
-        const out: Record<string, unknown> = {};
+        const out: Record<string, SceneJsonValue> = {};
         for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
             out[key] = stripInlineData(entry);
         }
         return out;
     }
-    return value;
+    return value as SceneJsonValue;
 }
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -54,7 +40,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { project, allowed } = await canAccessProject(id, session.user.id);
+    const { project, allowed } = await canAccessProject(db, id, session.user.id);
     if (!project) return NextResponse.json({ error: "Not Found" }, { status: 404 });
     if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
@@ -89,7 +75,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     // nodes AND project-level fields like thumbnailUrl (mock-mode uploads
     // store base64 on both).
     if (lite) {
-        body = stripInlineData(body) as typeof body;
+        // SAFETY: stripInlineData only swaps long "data:" strings for a marker
+        // and preserves every other value and key, so the stripped body has the
+        // same shape as the original JSON-serializable project payload.
+        body = stripInlineData(body) as unknown as typeof body;
     }
 
     // Deterministic, cheap ETag: scene content changes always bump the scene
@@ -119,7 +108,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { project, allowed } = await canAccessProject(id, session.user.id);
+    const { project, allowed } = await canAccessProject(db, id, session.user.id);
     if (!project) return NextResponse.json({ error: "Not Found" }, { status: 404 });
     if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
@@ -144,7 +133,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { project, allowed } = await canAccessProject(id, session.user.id);
+    const { project, allowed } = await canAccessProject(db, id, session.user.id);
     if (!project) return NextResponse.json({ error: "Not Found" }, { status: 404 });
     if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 

@@ -309,7 +309,7 @@ async function runSetup(): Promise<void> {
     }
 
     console.log("Applying database schema...");
-    runOrThrow("pnpm", ["run", "db:push"]);
+    runOrThrow("pnpm", ["run", "db:migrate"]);
 
     const devAdminId = process.env.DEV_ADMIN_ID;
     const devAdminEmail = process.env.DEV_ADMIN_EMAIL;

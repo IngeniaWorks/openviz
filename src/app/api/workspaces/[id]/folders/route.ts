@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/auth";
 import { folders } from "@/lib/db/schema";
+import { canAccessWorkspace } from "@/lib/services/projectAccess";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -20,6 +21,10 @@ export async function GET(
     }
 
     const { id: workspaceId } = await params;
+
+    if (!(await canAccessWorkspace(db, workspaceId, session.user.id))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const allFolders = await db
         .select()
@@ -47,6 +52,26 @@ export async function POST(
     }
 
     const { name, parentId } = validated.data;
+
+    if (!(await canAccessWorkspace(db, workspaceId, session.user.id))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // A parent folder must live in the same workspace; otherwise the tree
+    // would silently link across workspace boundaries.
+    if (parentId) {
+        const [parent] = await db
+            .select({ workspaceId: folders.workspaceId })
+            .from(folders)
+            .where(eq(folders.id, parentId))
+            .limit(1);
+        if (!parent) {
+            return NextResponse.json({ error: "Parent folder not found" }, { status: 400 });
+        }
+        if (parent.workspaceId !== workspaceId) {
+            return NextResponse.json({ error: "Parent folder belongs to another workspace" }, { status: 400 });
+        }
+    }
 
     const [newFolder] = await db
         .insert(folders)

@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/auth";
 import { folders } from "@/lib/db/schema";
+import { canAccessWorkspace } from "@/lib/services/projectAccess";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -29,6 +30,10 @@ export async function GET(
         return NextResponse.json({ error: "Folder not found" }, { status: 404 });
     }
 
+    if (!(await canAccessWorkspace(db, folder.workspaceId, session.user.id))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     return NextResponse.json(folder);
 }
 
@@ -55,6 +60,25 @@ export async function PATCH(
 
     if (!existingFolder) {
         return NextResponse.json({ error: "Folder not found" }, { status: 404 });
+    }
+
+    if (!(await canAccessWorkspace(db, existingFolder.workspaceId, session.user.id))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // Moving a folder under a parent keeps the tree inside one workspace.
+    if (validated.data.parentId) {
+        const [parent] = await db
+            .select({ workspaceId: folders.workspaceId })
+            .from(folders)
+            .where(eq(folders.id, validated.data.parentId))
+            .limit(1);
+        if (!parent) {
+            return NextResponse.json({ error: "Parent folder not found" }, { status: 400 });
+        }
+        if (parent.workspaceId !== existingFolder.workspaceId) {
+            return NextResponse.json({ error: "Parent folder belongs to another workspace" }, { status: 400 });
+        }
     }
 
     const [updatedFolder] = await db
@@ -86,6 +110,10 @@ export async function DELETE(
 
     if (!existingFolder) {
         return NextResponse.json({ error: "Folder not found" }, { status: 404 });
+    }
+
+    if (!(await canAccessWorkspace(db, existingFolder.workspaceId, session.user.id))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     await db.delete(folders).where(eq(folders.id, folderId));
